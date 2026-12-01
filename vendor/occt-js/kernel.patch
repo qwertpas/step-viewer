@@ -313,10 +313,21 @@ index 0000000..1881e20
 +    }, stage);
 +}
 diff --git a/src/importer-utils.cpp b/src/importer-utils.cpp
-index b031c2b..90c2fae 100644
+index b031c2b..1acadfd 100644
 --- a/src/importer-utils.cpp
 +++ b/src/importer-utils.cpp
-@@ -161,6 +161,24 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
+@@ -57,6 +57,10 @@ bool TriangulateShape(TopoDS_Shape& shape, const ImportParams& params)
+     if (params.linearDeflectionType == ImportParams::LinearDeflectionType::BoundingBoxRatio) {
+         Bnd_Box boundingBox;
+         BRepBndLib::Add(shape, boundingBox, false);
++        // Unbounded faces must not set the mesh deflection for finite geometry.
++        if (boundingBox.IsOpen()) {
++            boundingBox = boundingBox.FinitePart();
++        }
+         if (boundingBox.IsVoid()) {
+             return false;
+         }
+@@ -161,6 +165,24 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
      TopExp::MapShapes(shape, TopAbs_EDGE, edgeMap);
      TopExp::MapShapes(shape, TopAbs_VERTEX, vertexMap);
  
@@ -341,7 +352,7 @@ index b031c2b..90c2fae 100644
      // Phase 1: Extract faces
      for (int fi = 1; fi <= faceMap.Extent(); ++fi) {
          const TopoDS_Face& face = TopoDS::Face(faceMap(fi));
-@@ -173,32 +191,33 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
+@@ -173,32 +195,33 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
          faceData.indexCount = static_cast<uint32_t>(mesh.indices.size()) - faceData.firstIndex;
  
          uint32_t triCount = faceData.indexCount / 3;
@@ -391,7 +402,7 @@ index b031c2b..90c2fae 100644
  
          if (BRep_Tool::Degenerated(edge)) {
              edgeData.isFreeEdge = edgeData.ownerFaceIds.empty();
-@@ -223,6 +242,7 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
+@@ -223,6 +246,7 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
  
              gp_Trsf trsf = faceLoc.Transformation();
              const TColStd_Array1OfInteger& nodeIndices = polyOnTri->Nodes();
@@ -399,7 +410,7 @@ index b031c2b..90c2fae 100644
              for (int i = nodeIndices.Lower(); i <= nodeIndices.Upper(); ++i) {
                  gp_Pnt pt = triangulation->Node(nodeIndices(i));
                  pt.Transform(trsf);
-@@ -240,6 +260,7 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
+@@ -240,6 +264,7 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
              if (!poly3d.IsNull()) {
                  gp_Trsf trsf = loc.Transformation();
                  const TColgp_Array1OfPnt& nodes = poly3d->Nodes();
@@ -407,7 +418,7 @@ index b031c2b..90c2fae 100644
                  for (int i = nodes.Lower(); i <= nodes.Upper(); ++i) {
                      gp_Pnt p = nodes(i);
                      p.Transform(trsf);
-@@ -254,21 +275,6 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
+@@ -254,21 +279,6 @@ OcctMeshData ExtractMeshFromShape(const TopoDS_Shape& shape)
          mesh.edges.push_back(std::move(edgeData));
      }
  

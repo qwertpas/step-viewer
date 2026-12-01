@@ -72,6 +72,32 @@ test("diameters and circle spacing remain exact at different display tessellatio
   assert.notEqual(counts[0], counts[1]);
 });
 
+test("a collapsed STEP face leaves the cylinder mesh resolution unchanged", (t) => {
+  const cylinder = occt.OpenExactRevolvedShape(cylinderSpec, {});
+  t.after(() => occt.ReleaseExactModel(cylinder.exactModelId));
+  const exported = occt.ExportExactStepModel(cylinder.exactModelId, {
+    name: "Cylinder", handle: cylinder.exactGeometryBindings[0].exactShapeHandle, transform: identity,
+  });
+  assert.equal(exported.success, true, exported.error);
+  const clean = openCad(occt, exported.content);
+  t.after(() => occt.ReleaseExactModel(clean.exactModelId));
+
+  const step = new TextDecoder().decode(exported.content);
+  const plane = step.match(/(#\d+) = PLANE\(/)[1];
+  const vertex = step.match(/(#\d+) = VERTEX_POINT\(/)[1];
+  // A planar face bounded by a single vertex can leave an open bounding box.
+  const withCollapsedFace = step.replace(/CLOSED_SHELL\('',\(([^)]+)\)\);/, "CLOSED_SHELL('',($1,#1000));")
+    .replace("\nENDSEC;\nEND-ISO-10303-21;", `
+#1000 = ADVANCED_FACE('',(#1001),${plane},.T.);
+#1001 = FACE_BOUND('',#1002,.T.);
+#1002 = VERTEX_LOOP('',${vertex});
+ENDSEC;
+END-ISO-10303-21;`);
+  const reopened = openCad(occt, new TextEncoder().encode(withCollapsedFace));
+  t.after(() => occt.ReleaseExactModel(reopened.exactModelId));
+  assert.equal(reopened.geometries[0].indices.length, clean.geometries[0].indices.length);
+});
+
 test("invalid selections and released models fail without mesh estimates", () => {
   const model = occt.OpenExactExtrudedShape(boxSpec, {});
   const valid = ref(model, "face", model.geometries[0].faces[0].id);
