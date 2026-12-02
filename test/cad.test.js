@@ -83,8 +83,8 @@ test("a collapsed STEP face leaves the cylinder mesh resolution unchanged", (t) 
   t.after(() => occt.ReleaseExactModel(clean.exactModelId));
 
   const step = new TextDecoder().decode(exported.content);
-  const plane = step.match(/(#\d+) = PLANE\(/)[1];
-  const vertex = step.match(/(#\d+) = VERTEX_POINT\(/)[1];
+  const plane = step.match(/(#\d+)\s*=\s*PLANE\(/)[1];
+  const vertex = step.match(/(#\d+)\s*=\s*VERTEX_POINT\(/)[1];
   // A planar face bounded by a single vertex can leave an open bounding box.
   const withCollapsedFace = step.replace(/CLOSED_SHELL\('',\(([^)]+)\)\);/, "CLOSED_SHELL('',($1,#1000));")
     .replace("\nENDSEC;\nEND-ISO-10303-21;", `

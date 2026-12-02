@@ -103,3 +103,64 @@ index 5f723141..2b8d633f 100644
          if (!iatol)
            tol = BRep_Tool::Tolerance(E);
          if (enforce)
+diff --git a/src/STEPConstruct/STEPConstruct_Styles.cxx b/src/STEPConstruct/STEPConstruct_Styles.cxx
+index 55a7f1d..9177b1f 100644
+--- a/src/STEPConstruct/STEPConstruct_Styles.cxx
++++ b/src/STEPConstruct/STEPConstruct_Styles.cxx
+@@ -252,6 +252,7 @@ STEPConstruct_Styles::STEPConstruct_Styles(const Handle(XSControl_WorkSession)&
+ Standard_Boolean STEPConstruct_Styles::Init(const Handle(XSControl_WorkSession)& WS)
+ {
+   myMapOfStyles.Clear();
++  mySurfaceStyles.Clear();
+   myStyles.Clear();
+   myPSA.Clear();
+   return SetWS(WS);
+@@ -590,6 +591,14 @@ Handle(StepVisual_PresentationStyleAssignment) STEPConstruct_Styles::MakeColorPS
+   const Standard_Real              RenderTransp,
+   const Standard_Boolean           isForNAUO) const
+ {
++  // An opaque surface-only assignment can be shared by any number of faces.
++  const bool share = !isForNAUO && !SurfCol.IsNull() && CurveCol.IsNull() && RenderTransp == 0.0;
++  if (share)
++  {
++    if (const auto* existing = mySurfaceStyles.Seek(SurfCol))
++      return Handle(StepVisual_PresentationStyleAssignment)::DownCast(*existing);
++  }
++
+   Handle(StepVisual_PresentationStyleAssignment) PSA;
+   TColStd_SequenceOfTransient                    items;
+ 
+@@ -702,6 +711,8 @@ Handle(StepVisual_PresentationStyleAssignment) STEPConstruct_Styles::MakeColorPS
+     PSA = new StepVisual_PresentationStyleByContext;
+   PSA->Init(PSSs);
+ 
++  if (share)
++    mySurfaceStyles.Add(SurfCol, PSA);
+   return PSA;
+ }
+ 
+diff --git a/src/STEPConstruct/STEPConstruct_Styles.hxx b/src/STEPConstruct/STEPConstruct_Styles.hxx
+index f6d2078..4f98072 100644
+--- a/src/STEPConstruct/STEPConstruct_Styles.hxx
++++ b/src/STEPConstruct/STEPConstruct_Styles.hxx
+@@ -182,6 +182,7 @@ public:
+ 
+ private:
+   TColStd_IndexedDataMapOfTransientTransient myMapOfStyles;
++  mutable TColStd_IndexedDataMapOfTransientTransient mySurfaceStyles;
+   TColStd_IndexedMapOfTransient              myStyles;
+   TColStd_IndexedMapOfTransient              myRootStyles;
+   TColStd_SequenceOfTransient                myPSA;
+diff --git a/src/StepData/StepData_StepWriter.cxx b/src/StepData/StepData_StepWriter.cxx
+index f4fa3b6..7b146b8 100644
+--- a/src/StepData/StepData_StepWriter.cxx
++++ b/src/StepData/StepData_StepWriter.cxx
+@@ -449,7 +449,7 @@ void StepData_StepWriter::SendEntity(const Standard_Integer num, const StepData_
+   if (idnum == 0)
+     idnum = num;
+   if (thelabmode < 2 || idnum == idtrue)
+-    sprintf(lident, "#%d = ", idnum); // skl 29.01.2003
++    sprintf(lident, "#%d=", idnum);
+   else
+     sprintf(lident, "%d:#%d = ", idnum, idtrue); // skl 29.01.2003
+ 

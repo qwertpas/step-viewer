@@ -252,6 +252,7 @@ export interface OcctJSImportTimings {
 /** Tree to export. Body transforms are absolute, column-major, in millimeters. */
 export interface OcctJSExportNode {
     name: string;
+    writeSurfaceCurves?: boolean;
     handle?: number;
     transform?: OcctJSMatrix4;
     color?: OcctJSColor | null;
@@ -260,6 +261,7 @@ export interface OcctJSExportNode {
 }
 
 export interface OcctJSExactOpenResult extends OcctJSResult {
+    hasStepSurfaceCurves?: boolean;
     timings?: OcctJSImportTimings;
     exactModelId?: number;
     exactGeometryBindings?: OcctJSExactGeometryBinding[];

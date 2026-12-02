@@ -94,6 +94,55 @@ test("branches include their own bodies and nested bodies while omitting empty g
   assert.equal(reopen(t, session, tree).parts.length, 2);
 });
 
+test("matching occurrences share one STEP solid and keep their placements", (t) => {
+  const { session, parts } = fixture(t);
+  const body = componentTree({ name: "Bracket", meshes: [0] }, parts);
+  body.faces[1].color = body.faces[0].color;
+  const sameStyle = body.faces.filter(({ color }) => color && color.b > 0.5);
+  const tree = { name: "Assembly", children: [
+    body, { ...body, faces: sameStyle, transform: new Matrix4().makeTranslation(70, 0, 0).toArray() },
+  ] };
+  const text = new TextDecoder().decode(session.query("export", { tree }));
+  assert.equal((text.match(/=\s*MANIFOLD_SOLID_BREP\(/g) || []).length, 1);
+  assert.equal((text.match(/=\s*PRESENTATION_STYLE_ASSIGNMENT\(/g) || []).length, 2);
+  const { parts: reopened } = reopen(t, session, tree);
+  assert.equal(reopened.length, 2);
+  close(reopened[0].bounds.min.x, 40);
+  close(reopened[1].bounds.min.x, 70);
+  const same = tree.children[1];
+  same.color = { r: 0.4, g: 0.5, b: 0.6 };
+  same.faces = [];
+  const recolored = reopen(t, session, tree).parts;
+  close(recolored[0].data.color.r, 0.8);
+  close(recolored[1].data.color.r, 0.4);
+});
+
+test("STEP component exports retain surface curves only when the source contains them", (t) => {
+  const cylinder = occt.OpenExactRevolvedShape({
+    version: 1, units: "mm",
+    profile: { plane: "XZ", closure: "explicit", start: [0, 0],
+      segments: [[5, 0], [5, 20], [0, 20], [0, 0]].map((end) => ({ kind: "line", end })) },
+    revolve: { angleDeg: 360 },
+  }, {});
+  t.after(() => occt.ReleaseExactModel(cylinder.exactModelId));
+  const tree = { name: "Cylinder", handle: cylinder.exactGeometryBindings[0].exactShapeHandle, transform: new Matrix4().toArray() };
+  for (const writeSurfaceCurves of [false, true]) {
+    const source = occt.ExportExactStepModel(cylinder.exactModelId, { ...tree, writeSurfaceCurves });
+    assert.equal(source.success, true, source.error);
+    const session = new CadSession(occt);
+    const opened = session.open(source.content, "cylinder");
+    session.commit(opened.exactModelId);
+    t.after(() => occt.ReleaseExactModel(opened.exactModelId));
+    const { root, parts } = buildParts(unpackCad(opened), "Cylinder.step");
+    const selection = componentTree(root.children[0], parts);
+    const content = session.query("export", { tree: selection });
+    assert.equal(/=\s*PCURVE\(/.test(new TextDecoder().decode(content)), writeSurfaceCurves);
+    const { parts: [round], modelId } = reopen(t, session, selection);
+    const radius = round.data.faces.map((face) => occt.MeasureExactRadius(modelId, round.handle, "face", face.id)).find((result) => result.ok);
+    close(radius.radius, 5);
+  }
+});
+
 test("component filenames are safe and retain STEP bytes", async () => {
   const file = componentFile(new Uint8Array([1, 2, 3]), 'Bracket / left:1.stp');
   assert.equal(file.name, 'Bracket _ left_1.step');
